@@ -17,6 +17,6 @@ class TrainingEnvironmentServiceStack(Stack):
             runtime=_lambda.Runtime.PYTHON_3_11,
             handler="lambda_function.lambda_handler",
             code=_lambda.Code.from_asset(
-                "src/lambdas/training_environment_stack/training_lambda/src"
+                "src/lambdas/training_environment_stack/training_lambda/src/lambda_function.py"
             ),
         )
