@@ -2,6 +2,7 @@ from aws_cdk import Stack
 from aws_cdk import aws_codebuild as codebuild
 from aws_cdk import aws_codecommit as codecommit
 from aws_cdk import aws_codepipeline as codepipeline
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_codepipeline_actions as actions
 from constructs import Construct
 
@@ -43,6 +44,49 @@ class PipelineStack(Stack):
             environment=codebuild.BuildEnvironment(
                 build_image=codebuild.LinuxBuildImage.STANDARD_7_0
             ),
+        )
+        
+
+        build_project.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["ssm:GetParameter"],
+                resources=[
+                    "arn:aws:ssm:eu-central-1:735910967196:parameter/cdk-bootstrap/hnb659fds/version"
+                ],
+            )
+        )
+
+        build_project.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["sts:AssumeRole"],
+                resources=[
+                    "arn:aws:iam::735910967196:role/cdk-hnb659fds-deploy-role-735910967196-eu-central-1"
+                ],
+            )
+        )
+        
+        build_project.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["sts:AssumeRole"],
+                resources=[
+                    "arn:aws:iam::735910967196:role/cdk-hnb659fds-file-publishing-role-735910967196-eu-central-1",
+                    "arn:aws:iam::735910967196:role/cdk-hnb659fds-deploy-role-735910967196-eu-central-1",
+                ],
+            )
+        )
+
+        build_project.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=[
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:ListBucket"
+                ],
+                resources=[
+                    "arn:aws:s3:::cdk-hnb659fds-assets-735910967196-eu-central-1",
+                    "arn:aws:s3:::cdk-hnb659fds-assets-735910967196-eu-central-1/*",
+                ],
+            )
         )
 
         pipeline = codepipeline.Pipeline(
