@@ -1,6 +1,7 @@
 from aws_cdk import (
     Stack,
     aws_lambda as _lambda,
+    aws_logs, Duration
 )
 from constructs import Construct
 
@@ -15,8 +16,11 @@ class TrainingEnvironmentServiceStack(Stack):
             "TRCodecommitSetupLambda",
             function_name="TR-Codecommit-Setup-Lambda",
             runtime=_lambda.Runtime.PYTHON_3_11,
-            handler="lambda_function.lambda_handler",
             code=_lambda.Code.from_asset(
-                "src/lambdas/training_environment_stack/training_lambda/src/lambda_function.py"
+                "src/lambdas/training_environment_stack/training_lambda"
             ),
+            handler="lambda_function.lambda_handler",
+            timeout=Duration.seconds(30),
+            memory_size=128,
+            log_retention=aws_logs.RetentionDays.ONE_WEEK,
         )
