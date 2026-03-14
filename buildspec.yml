@@ -1,0 +1,22 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.11
+      nodejs: 20
+    commands:
+      - python --version
+      - node --version
+      - npm install -g aws-cdk
+      - python -m pip install --upgrade pip
+      - pip install poetry
+      - poetry install
+
+  build:
+    commands:
+      - poetry run cdk synth
+
+artifacts:
+  files:
+    - '**/*'
