@@ -1,20 +1,26 @@
 from aws_cdk import (
     Stack,
     aws_lambda as _lambda,
-    aws_logs, Duration
+    aws_logs,
+    Duration,
 )
 from constructs import Construct
 
 
 class TrainingEnvironmentServiceStack(Stack):
-    
-    def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
+    def __init__(
+        self,
+        scope: Construct,
+        construct_id: str,
+        stage: str,
+        **kwargs,
+    ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
         _lambda.Function(
             self,
-            "TRCodecommitSetupLambda",
-            function_name="TR-Codecommit-Setup-Lambda",
+            f"TRCodecommitSetupLambda-{stage}",   # eindeutige CDK-Construct-ID
+            function_name=f"TR-Codecommit-Setup-Lambda-{stage}",  # echter Lambda-Name in AWS
             runtime=_lambda.Runtime.PYTHON_3_11,
             code=_lambda.Code.from_asset(
                 "src/lambdas/training_environment_stack/training_lambda"

@@ -47,8 +47,10 @@ def define_backend_service_stack(
     return TrainingEnvironmentServiceStack(
         scope,
         f"TrainingEnvironmentServiceStack-{stage}",
+        stage=stage,
         env=env,
     )
+
 
 
 def define_data_stack(
