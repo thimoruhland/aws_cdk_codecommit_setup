@@ -16,6 +16,7 @@ phases:
   build:
     commands:
       - poetry run cdk synth
+      
 
 artifacts:
   files:

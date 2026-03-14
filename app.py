@@ -32,7 +32,7 @@ def define_pipeline_stack(
 ) -> PipelineStack:
     return PipelineStack(
         scope,
-        f"PipelineStack{stage}",
+        f"PipelineStack-CodeCommit-{stage}",
         repository=repository,
         stage=stage,
         env=env,
@@ -46,7 +46,7 @@ def define_backend_service_stack(
 ) -> TrainingEnvironmentServiceStack:
     return TrainingEnvironmentServiceStack(
         scope,
-        f"TrainingEnvironmentServiceStack{stage}",
+        f"TrainingEnvironmentServiceStack-{stage}",
         env=env,
     )
 
@@ -58,7 +58,7 @@ def define_data_stack(
 ) -> cdk.Stack:
     return cdk.Stack(
         scope,
-        f"DataStack{stage}",
+        f"DataStack-{stage}",
         env=env,
     )
 

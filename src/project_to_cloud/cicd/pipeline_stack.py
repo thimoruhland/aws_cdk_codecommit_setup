@@ -18,18 +18,18 @@ class PipelineStack(Stack):
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        stage_lower = stage.lower()
-
         branch_map = {
             "Dev": "develop",
             "Qual": "qual",
-            "Prod": "prod",   # oder "prod", wenn ihr das wollt
+            "Prod": "prod",
         }
 
         if stage not in branch_map:
             raise ValueError(f"Unsupported stage: {stage}")
 
         branch_name = branch_map[stage]
+        stage_lower = stage.lower()
+
         pipeline_name = f"aws-cdk-codecommit-setup-{stage_lower}"
         build_project_name = f"aws-cdk-codecommit-setup-{stage_lower}-build"
 
@@ -39,7 +39,7 @@ class PipelineStack(Stack):
             self,
             f"{stage}BuildProject",
             project_name=build_project_name,
-            build_spec=codebuild.BuildSpec.from_source_filename("buildspec.yml"),
+            build_spec=self.build_spec(stage),
             environment=codebuild.BuildEnvironment(
                 build_image=codebuild.LinuxBuildImage.STANDARD_7_0
             ),
@@ -47,7 +47,7 @@ class PipelineStack(Stack):
 
         pipeline = codepipeline.Pipeline(
             self,
-            f"{stage}Pipeline",
+            f"{stage}PipelineCodeCommitSetup",
             pipeline_name=pipeline_name,
         )
 
@@ -77,9 +77,49 @@ class PipelineStack(Stack):
             stage_name="Build",
             actions=[
                 actions.CodeBuildAction(
-                    action_name=f"BuildAndSynth{stage}",
+                    action_name=f"BuildAndDeploy{stage}",
                     project=build_project,
                     input=source_output,
                 )
             ],
+        )
+    def install_commands(self) -> list[str]:
+        return [
+            "python --version",
+            "node --version",
+            "npm install -g aws-cdk",
+            "python -m pip install --upgrade pip",
+            "pip install poetry",
+            "poetry install",
+        ]
+
+
+    def build_commands(self, stage: str) -> list[str]:
+        stack_name = f"TrainingEnvironmentServiceStack-{stage}"
+
+        return [
+            "poetry run cdk synth",
+            f"poetry run cdk deploy {stack_name} --require-approval never",
+        ]
+        
+    def build_spec(self, stage: str) -> codebuild.BuildSpec:
+        return codebuild.BuildSpec.from_object(
+            {
+                "version": "0.2",
+                "phases": {
+                    "install": {
+                        "runtime-versions": {
+                            "python": "3.11",
+                            "nodejs": "20",
+                        },
+                        "commands": self.install_commands(),
+                    },
+                    "build": {
+                        "commands": self.build_commands(stage),
+                    },
+                },
+                "artifacts": {
+                    "files": ["**/*"]
+                },
+            }
         )

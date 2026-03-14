@@ -12,7 +12,7 @@ class TrainingEnvironmentServiceStack(Stack):
 
         _lambda.Function(
             self,
-            "HelloWorldLambda",
+            "TRCodecommitSetupLambda",
             function_name="TR-Codecommit-Setup-Lambda",
             runtime=_lambda.Runtime.PYTHON_3_11,
             handler="lambda_function.lambda_handler",
