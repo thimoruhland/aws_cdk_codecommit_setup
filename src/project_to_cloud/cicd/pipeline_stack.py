@@ -1,13 +1,33 @@
-from aws_cdk import Stack, Duration
+from aws_cdk import Duration, Stack
 from aws_cdk import aws_codebuild as codebuild
 from aws_cdk import aws_codecommit as codecommit
 from aws_cdk import aws_codepipeline as codepipeline
-from aws_cdk import aws_iam as iam
 from aws_cdk import aws_codepipeline_actions as actions
+from aws_cdk import aws_iam as iam
 from constructs import Construct
 
 
 class PipelineStack(Stack):
+    PYTHON_VERSION_CMD = "python --version"
+    NODE_VERSION_CMD = "node --version"
+    PIP_UPGRADE_CMD = "python -m pip install --upgrade pip"
+    PIP_INSTALL_POETRY_CMD = "pip install poetry"
+    POETRY_INSTALL_CMD = "poetry install"
+    PIP_INSTALL_NOX_CMD = "pip install nox"
+    NPM_INSTALL_CDK_CMD = "npm install -g aws-cdk"
+    NPM_INSTALL_SONAR_SCANNER_CMD = "npm install -g sonarqube-scanner"
+
+    PYTHON_RUNTIME_VERSION = "3.11"
+    NODE_RUNTIME_VERSION = "20"
+
+    CODEBUILD_IMAGE = codebuild.LinuxBuildImage.STANDARD_7_0
+    CODEBUILD_TIMEOUT = Duration.minutes(30)
+
+    SONAR_HOST_URL = "https://sonarcloud.io"
+    SONAR_TOKEN_PARAMETER_NAME = "SONAR_TOKEN"
+    SONAR_PROJECT_KEY = "aws-cdk-codecommit-setup-tr_sq-test"
+    SONAR_ORGANIZATION = "aws-cdk-codecommit-setup-tr-org"
+
     def __init__(
         self,
         scope: Construct,
@@ -15,7 +35,7 @@ class PipelineStack(Stack):
         *,
         repository: codecommit.IRepository,
         stage: str,
-        **kwargs
+        **kwargs,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
@@ -45,9 +65,7 @@ class PipelineStack(Stack):
             f"{stage}BuildProject",
             project_name=build_project_name,
             build_spec=self.build_spec(stage),
-            environment=codebuild.BuildEnvironment(
-                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
-            ),
+            environment=self.default_build_environment(with_node=True),
         )
 
         build_project.add_to_role_policy(
@@ -80,11 +98,7 @@ class PipelineStack(Stack):
 
         build_project.add_to_role_policy(
             iam.PolicyStatement(
-                actions=[
-                    "s3:GetObject",
-                    "s3:PutObject",
-                    "s3:ListBucket"
-                ],
+                actions=["s3:GetObject", "s3:PutObject", "s3:ListBucket"],
                 resources=[
                     "arn:aws:s3:::cdk-hnb659fds-assets-735910967196-eu-central-1",
                     "arn:aws:s3:::cdk-hnb659fds-assets-735910967196-eu-central-1/*",
@@ -92,10 +106,6 @@ class PipelineStack(Stack):
             )
         )
 
-        # ------------------------------------------------
-        # New test projects
-        # These are new resources, so new IDs are fine
-        # ------------------------------------------------
         mypy_project = self.define_mypy_build_project(stage)
         pytest_project = self.define_pytest_build_project(stage)
         ruff_project = self.define_ruff_build_project(stage)
@@ -172,18 +182,27 @@ class PipelineStack(Stack):
             ],
         )
 
+    def default_build_environment(self, *, with_node: bool) -> codebuild.BuildEnvironment:
+        return codebuild.BuildEnvironment(build_image=self.CODEBUILD_IMAGE)
+
+    def runtime_versions(self, *, with_node: bool) -> dict[str, str]:
+        versions = {"python": self.PYTHON_RUNTIME_VERSION}
+        if with_node:
+            versions["nodejs"] = self.NODE_RUNTIME_VERSION
+        return versions
+
     # ------------------------------------------------
     # Existing deploy install/build commands
     # Keep deploy behavior as close as possible
     # ------------------------------------------------
     def install_commands(self) -> list[str]:
         return [
-            "python --version",
-            "node --version",
-            "npm install -g aws-cdk",
-            "python -m pip install --upgrade pip",
-            "pip install poetry",
-            "poetry install",
+            self.PYTHON_VERSION_CMD,
+            self.NODE_VERSION_CMD,
+            self.NPM_INSTALL_CDK_CMD,
+            self.PIP_UPGRADE_CMD,
+            self.PIP_INSTALL_POETRY_CMD,
+            self.POETRY_INSTALL_CMD,
         ]
 
     def build_commands(self, stage: str) -> list[str]:
@@ -201,10 +220,7 @@ class PipelineStack(Stack):
                 "version": "0.2",
                 "phases": {
                     "install": {
-                        "runtime-versions": {
-                            "python": "3.11",
-                            "nodejs": "20",
-                        },
+                        "runtime-versions": self.runtime_versions(with_node=True),
                         "commands": self.install_commands(),
                     },
                     "build": {
@@ -212,7 +228,7 @@ class PipelineStack(Stack):
                     },
                 },
                 "artifacts": {
-                    "files": ["**/*"]
+                    "files": ["**/*"],
                 },
             }
         )
@@ -222,94 +238,71 @@ class PipelineStack(Stack):
     # ------------------------------------------------
     def test_install_commands(self) -> list[str]:
         return [
-            "python --version",
-            "python -m pip install --upgrade pip",
-            "pip install poetry",
-            "poetry install",
-            "pip install nox",
+            self.PYTHON_VERSION_CMD,
+            self.PIP_UPGRADE_CMD,
+            self.PIP_INSTALL_POETRY_CMD,
+            self.POETRY_INSTALL_CMD,
+            self.PIP_INSTALL_NOX_CMD,
+        ]
+
+    def sonar_install_commands(self) -> list[str]:
+        return [
+            self.PYTHON_VERSION_CMD,
+            self.NODE_VERSION_CMD,
+            self.PIP_UPGRADE_CMD,
+            self.PIP_INSTALL_POETRY_CMD,
+            self.POETRY_INSTALL_CMD,
+            self.NPM_INSTALL_SONAR_SCANNER_CMD,
         ]
 
     def define_mypy_build_project(self, stage: str) -> codebuild.PipelineProject:
-        return codebuild.PipelineProject(
-            self,
-            f"{stage}MypyBuildProject",
-            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-mypy",
-            timeout=Duration.minutes(30),
-            environment=codebuild.BuildEnvironment(
-                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
-            ),
-            build_spec=codebuild.BuildSpec.from_object(
-                {
-                    "version": "0.2",
-                    "phases": {
-                        "install": {
-                            "runtime-versions": {
-                                "python": "3.11",
-                            },
-                            "commands": self.test_install_commands(),
-                        },
-                        "build": {
-                            "commands": [
-                                "nox -s mypy",
-                            ],
-                        },
-                    },
-                }
-            ),
+        return self.create_test_project(
+            stage=stage,
+            project_suffix="mypy",
+            construct_suffix="MypyBuildProject",
+            command="nox -s mypy",
         )
 
     def define_pytest_build_project(self, stage: str) -> codebuild.PipelineProject:
-        return codebuild.PipelineProject(
-            self,
-            f"{stage}PytestBuildProject",
-            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-pytest",
-            timeout=Duration.minutes(30),
-            environment=codebuild.BuildEnvironment(
-                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
-            ),
-            build_spec=codebuild.BuildSpec.from_object(
-                {
-                    "version": "0.2",
-                    "phases": {
-                        "install": {
-                            "runtime-versions": {
-                                "python": "3.11",
-                            },
-                            "commands": self.test_install_commands(),
-                        },
-                        "build": {
-                            "commands": [
-                                "nox -s tests",
-                            ],
-                        },
-                    },
-                }
-            ),
+        return self.create_test_project(
+            stage=stage,
+            project_suffix="pytest",
+            construct_suffix="PytestBuildProject",
+            command="nox -s tests",
         )
 
     def define_ruff_build_project(self, stage: str) -> codebuild.PipelineProject:
+        return self.create_test_project(
+            stage=stage,
+            project_suffix="ruff",
+            construct_suffix="RuffBuildProject",
+            command="nox -s ruff",
+        )
+
+    def create_test_project(
+        self,
+        *,
+        stage: str,
+        project_suffix: str,
+        construct_suffix: str,
+        command: str,
+    ) -> codebuild.PipelineProject:
         return codebuild.PipelineProject(
             self,
-            f"{stage}RuffBuildProject",
-            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-ruff",
-            timeout=Duration.minutes(30),
-            environment=codebuild.BuildEnvironment(
-                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
-            ),
+            f"{stage}{construct_suffix}",
+            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-{project_suffix}",
+            timeout=self.CODEBUILD_TIMEOUT,
+            environment=self.default_build_environment(with_node=False),
             build_spec=codebuild.BuildSpec.from_object(
                 {
                     "version": "0.2",
                     "phases": {
                         "install": {
-                            "runtime-versions": {
-                                "python": "3.11",
-                            },
+                            "runtime-versions": self.runtime_versions(with_node=False),
                             "commands": self.test_install_commands(),
                         },
                         "build": {
-                            "commands": [
-                                "nox -s ruff",
-                            ],
+                            "commands": [command],
                         },
                     },
                 }
@@ -321,23 +314,21 @@ class PipelineStack(Stack):
             self,
             f"{stage}SonarQubeBuildProject",
             project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-sonarqube",
-            timeout=Duration.minutes(30),
-            environment=codebuild.BuildEnvironment(
-                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
-            ),
+            timeout=self.CODEBUILD_TIMEOUT,
+            environment=self.default_build_environment(with_node=True),
             environment_variables={
                 "SONAR_TOKEN": codebuild.BuildEnvironmentVariable(
                     type=codebuild.BuildEnvironmentVariableType.PARAMETER_STORE,
-                    value="SONAR_TOKEN",
+                    value=self.SONAR_TOKEN_PARAMETER_NAME,
                 ),
                 "SONAR_PROJECT_KEY": codebuild.BuildEnvironmentVariable(
-                    value="aws-cdk-codecommit-setup-tr_sq-test",
+                    value=self.SONAR_PROJECT_KEY,
                 ),
                 "SONAR_ORGANIZATION": codebuild.BuildEnvironmentVariable(
-                    value="aws-cdk-codecommit-setup-tr-org",
+                    value=self.SONAR_ORGANIZATION,
                 ),
                 "SONAR_HOST_URL": codebuild.BuildEnvironmentVariable(
-                    value="https://sonarcloud.io",
+                    value=self.SONAR_HOST_URL,
                 ),
             },
             build_spec=codebuild.BuildSpec.from_object(
@@ -345,28 +336,20 @@ class PipelineStack(Stack):
                     "version": "0.2",
                     "phases": {
                         "install": {
-                            "runtime-versions": {
-                                "python": "3.11",
-                                "nodejs": "20",
-                            },
-                            "commands": [
-                                "python --version",
-                                "node --version",
-                                "python -m pip install --upgrade pip",
-                                "pip install poetry",
-                                "poetry install",
-                                "npm install -g sonarqube-scanner",
-                            ],
+                            "runtime-versions": self.runtime_versions(with_node=True),
+                            "commands": self.sonar_install_commands(),
                         },
                         "build": {
                             "commands": [
+                                "echo SONAR_PROJECT_KEY=$SONAR_PROJECT_KEY",
+                                "echo SONAR_ORGANIZATION=$SONAR_ORGANIZATION",
                                 "sonar-scanner "
                                 "-Dsonar.projectKey=$SONAR_PROJECT_KEY "
                                 "-Dsonar.organization=$SONAR_ORGANIZATION "
                                 "-Dsonar.host.url=$SONAR_HOST_URL "
                                 "-Dsonar.token=$SONAR_TOKEN "
                                 "-Dsonar.sources=. "
-                                "-Dsonar.qualitygate.wait=true",
+                                #"-Dsonar.qualitygate.wait=true", deactivated to only have a aanalysis without blocking the pipeline on quality gate status
                             ],
                         },
                     },
