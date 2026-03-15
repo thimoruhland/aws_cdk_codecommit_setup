@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "aws-cdk-codecommit-setup"
 version = "0.1.0"
-description = "AWS CDK infrastructure project"
+description = "AWS CDK project"
 authors = ["Thimo"]
 package-mode = false
 
@@ -11,10 +11,27 @@ aws-cdk-lib = "^2.0.0"
 constructs = "^10.0.0"
 
 [tool.poetry.group.dev.dependencies]
-pytest = "^8.0.0"
-mypy = "^1.10.0"
-ruff = "^0.9.0"
-black = "^24.0.0"
+pytest = "^8.3.0"
+mypy = "^1.11.0"
+ruff = "^0.6.0"
+nox = "^2024.4.15"
+black = "^24.8.0"
+pre-commit = "^4.0.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.11"
+pretty = true
+ignore_missing_imports = true
+warn_unused_configs = true
+
+[tool.ruff]
+line-length = 100
+
+[tool.black]
+line-length = 100
 
 [build-system]
 requires = ["poetry-core"]

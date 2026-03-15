@@ -1,4 +1,4 @@
-from aws_cdk import Stack
+from aws_cdk import Stack, Duration
 from aws_cdk import aws_codebuild as codebuild
 from aws_cdk import aws_codecommit as codecommit
 from aws_cdk import aws_codepipeline as codepipeline
@@ -36,6 +36,10 @@ class PipelineStack(Stack):
 
         source_output = codepipeline.Artifact(f"SourceArtifact{stage}")
 
+        # ------------------------------------------------
+        # Existing deploy build project
+        # Keep IDs and names exactly as they are
+        # ------------------------------------------------
         build_project = codebuild.PipelineProject(
             self,
             f"{stage}BuildProject",
@@ -45,7 +49,6 @@ class PipelineStack(Stack):
                 build_image=codebuild.LinuxBuildImage.STANDARD_7_0
             ),
         )
-        
 
         build_project.add_to_role_policy(
             iam.PolicyStatement(
@@ -64,7 +67,7 @@ class PipelineStack(Stack):
                 ],
             )
         )
-        
+
         build_project.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["sts:AssumeRole"],
@@ -89,6 +92,14 @@ class PipelineStack(Stack):
             )
         )
 
+        # ------------------------------------------------
+        # New test projects
+        # These are new resources, so new IDs are fine
+        # ------------------------------------------------
+        mypy_project = self.define_mypy_build_project(stage)
+        pytest_project = self.define_pytest_build_project(stage)
+        ruff_project = self.define_ruff_build_project(stage)
+
         pipeline = codepipeline.Pipeline(
             self,
             f"{stage}PipelineCodeCommitSetup",
@@ -104,6 +115,27 @@ class PipelineStack(Stack):
                     branch=branch_name,
                     output=source_output,
                 )
+            ],
+        )
+
+        pipeline.add_stage(
+            stage_name="Test",
+            actions=[
+                actions.CodeBuildAction(
+                    action_name=f"Mypy{stage}",
+                    project=mypy_project,
+                    input=source_output,
+                ),
+                actions.CodeBuildAction(
+                    action_name=f"Pytest{stage}",
+                    project=pytest_project,
+                    input=source_output,
+                ),
+                actions.CodeBuildAction(
+                    action_name=f"Ruff{stage}",
+                    project=ruff_project,
+                    input=source_output,
+                ),
             ],
         )
 
@@ -127,6 +159,11 @@ class PipelineStack(Stack):
                 )
             ],
         )
+
+    # ------------------------------------------------
+    # Existing deploy install/build commands
+    # Keep deploy behavior as close as possible
+    # ------------------------------------------------
     def install_commands(self) -> list[str]:
         return [
             "python --version",
@@ -137,15 +174,15 @@ class PipelineStack(Stack):
             "poetry install",
         ]
 
-
     def build_commands(self, stage: str) -> list[str]:
         stack_name = f"TrainingEnvironmentServiceStack-{stage}"
 
         return [
+            "poetry run cdk list",
             "poetry run cdk synth",
             f"poetry run cdk deploy {stack_name} --require-approval never",
         ]
-        
+
     def build_spec(self, stage: str) -> codebuild.BuildSpec:
         return codebuild.BuildSpec.from_object(
             {
@@ -166,4 +203,103 @@ class PipelineStack(Stack):
                     "files": ["**/*"]
                 },
             }
+        )
+
+    # ------------------------------------------------
+    # Test stage helpers with nox
+    # ------------------------------------------------
+    def test_install_commands(self) -> list[str]:
+        return [
+            "python --version",
+            "python -m pip install --upgrade pip",
+            "pip install poetry",
+            "poetry install",
+            "pip install nox",
+        ]
+
+    def define_mypy_build_project(self, stage: str) -> codebuild.PipelineProject:
+        return codebuild.PipelineProject(
+            self,
+            f"{stage}MypyBuildProject",
+            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-mypy",
+            timeout=Duration.minutes(30),
+            environment=codebuild.BuildEnvironment(
+                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
+            ),
+            build_spec=codebuild.BuildSpec.from_object(
+                {
+                    "version": "0.2",
+                    "phases": {
+                        "install": {
+                            "runtime-versions": {
+                                "python": "3.11",
+                            },
+                            "commands": self.test_install_commands(),
+                        },
+                        "build": {
+                            "commands": [
+                                "nox -s mypy",
+                            ],
+                        },
+                    },
+                }
+            ),
+        )
+
+    def define_pytest_build_project(self, stage: str) -> codebuild.PipelineProject:
+        return codebuild.PipelineProject(
+            self,
+            f"{stage}PytestBuildProject",
+            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-pytest",
+            timeout=Duration.minutes(30),
+            environment=codebuild.BuildEnvironment(
+                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
+            ),
+            build_spec=codebuild.BuildSpec.from_object(
+                {
+                    "version": "0.2",
+                    "phases": {
+                        "install": {
+                            "runtime-versions": {
+                                "python": "3.11",
+                            },
+                            "commands": self.test_install_commands(),
+                        },
+                        "build": {
+                            "commands": [
+                                "nox -s tests",
+                            ],
+                        },
+                    },
+                }
+            ),
+        )
+
+    def define_ruff_build_project(self, stage: str) -> codebuild.PipelineProject:
+        return codebuild.PipelineProject(
+            self,
+            f"{stage}RuffBuildProject",
+            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-ruff",
+            timeout=Duration.minutes(30),
+            environment=codebuild.BuildEnvironment(
+                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
+            ),
+            build_spec=codebuild.BuildSpec.from_object(
+                {
+                    "version": "0.2",
+                    "phases": {
+                        "install": {
+                            "runtime-versions": {
+                                "python": "3.11",
+                            },
+                            "commands": self.test_install_commands(),
+                        },
+                        "build": {
+                            "commands": [
+                                "nox -s ruff",
+                            ],
+                        },
+                    },
+                }
+            ),
         )
