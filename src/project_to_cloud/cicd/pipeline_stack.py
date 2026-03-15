@@ -331,10 +331,10 @@ class PipelineStack(Stack):
                     value="SONAR_TOKEN",
                 ),
                 "SONAR_PROJECT_KEY": codebuild.BuildEnvironmentVariable(
-                    value="aws-cdk-codecommit-setup-tr",
+                    value="aws-cdk-codecommit-setup-tr_sq-test",
                 ),
                 "SONAR_ORGANIZATION": codebuild.BuildEnvironmentVariable(
-                    value="aws-cdk-codecommit-setup",
+                    value="aws-cdk-codecommit-setup-tr-org",
                 ),
                 "SONAR_HOST_URL": codebuild.BuildEnvironmentVariable(
                     value="https://sonarcloud.io",
