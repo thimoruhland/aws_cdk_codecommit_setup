@@ -99,6 +99,7 @@ class PipelineStack(Stack):
         mypy_project = self.define_mypy_build_project(stage)
         pytest_project = self.define_pytest_build_project(stage)
         ruff_project = self.define_ruff_build_project(stage)
+        sonarqube_project = self.define_sonarqube_build_project(stage)
 
         pipeline = codepipeline.Pipeline(
             self,
@@ -134,6 +135,17 @@ class PipelineStack(Stack):
                 actions.CodeBuildAction(
                     action_name=f"Ruff{stage}",
                     project=ruff_project,
+                    input=source_output,
+                ),
+            ],
+        )
+
+        pipeline.add_stage(
+            stage_name="SonarQube",
+            actions=[
+                actions.CodeBuildAction(
+                    action_name=f"SonarQubeScan{stage}",
+                    project=sonarqube_project,
                     input=source_output,
                 ),
             ],
@@ -303,3 +315,72 @@ class PipelineStack(Stack):
                 }
             ),
         )
+
+    def define_sonarqube_build_project(self, stage: str) -> codebuild.PipelineProject:
+        project = codebuild.PipelineProject(
+            self,
+            f"{stage}SonarQubeBuildProject",
+            project_name=f"aws-cdk-codecommit-setup-{stage.lower()}-sonarqube",
+            timeout=Duration.minutes(30),
+            environment=codebuild.BuildEnvironment(
+                build_image=codebuild.LinuxBuildImage.STANDARD_7_0
+            ),
+            environment_variables={
+                "SONAR_TOKEN": codebuild.BuildEnvironmentVariable(
+                    type=codebuild.BuildEnvironmentVariableType.PARAMETER_STORE,
+                    value="SONAR_TOKEN",
+                ),
+                "SONAR_PROJECT_KEY": codebuild.BuildEnvironmentVariable(
+                    value="aws-cdk-codecommit-setup",
+                ),
+                "SONAR_ORGANIZATION": codebuild.BuildEnvironmentVariable(
+                    value="aws-cdk-codecommit-setup",
+                ),
+                "SONAR_HOST_URL": codebuild.BuildEnvironmentVariable(
+                    value="https://sonarcloud.io",
+                ),
+            },
+            build_spec=codebuild.BuildSpec.from_object(
+                {
+                    "version": "0.2",
+                    "phases": {
+                        "install": {
+                            "runtime-versions": {
+                                "python": "3.11",
+                                "nodejs": "20",
+                            },
+                            "commands": [
+                                "python --version",
+                                "node --version",
+                                "python -m pip install --upgrade pip",
+                                "pip install poetry",
+                                "poetry install",
+                                "npm install -g sonarqube-scanner",
+                            ],
+                        },
+                        "build": {
+                            "commands": [
+                                "sonar-scanner "
+                                "-Dsonar.projectKey=$SONAR_PROJECT_KEY "
+                                "-Dsonar.organization=$SONAR_ORGANIZATION "
+                                "-Dsonar.host.url=$SONAR_HOST_URL "
+                                "-Dsonar.token=$SONAR_TOKEN "
+                                "-Dsonar.sources=. "
+                                "-Dsonar.qualitygate.wait=true",
+                            ],
+                        },
+                    },
+                }
+            ),
+        )
+
+        project.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["ssm:GetParameter"],
+                resources=[
+                    "arn:aws:ssm:eu-central-1:735910967196:parameter/SONAR_TOKEN"
+                ],
+            )
+        )
+
+        return project
