@@ -331,7 +331,7 @@ class PipelineStack(Stack):
                     value="SONAR_TOKEN",
                 ),
                 "SONAR_PROJECT_KEY": codebuild.BuildEnvironmentVariable(
-                    value="aws-cdk-codecommit-setup",
+                    value="aws-cdk-codecommit-setup-tr",
                 ),
                 "SONAR_ORGANIZATION": codebuild.BuildEnvironmentVariable(
                     value="aws-cdk-codecommit-setup",
